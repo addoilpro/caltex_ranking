@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>加德士優惠排行榜</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&display=swap');
+        body { font-family: 'Noto Sans TC', sans-serif; background-color: #f3f4f6; }
+        
+        /* 排名顏色 */
+        .gold-bg { background: linear-gradient(135deg, #f6d365 0%, #fda085 100%); }
+        .silver-bg { background: linear-gradient(135deg, #bdc3c7 0%, #2c3e50 100%); }
+        .bronze-bg { background: linear-gradient(135deg, #d39d38 0%, #5d411b 100%); }
+        
+        /* 卡片與容器特效 */
+        .card-shadow { box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06); }
+        
+        /* 強化後的油種標籤顏色 */
+        .tag-gold {
+            background: linear-gradient(to bottom right, #fef3c7, #fbbf24);
+            color: #92400e;
+            border: 1px solid #f59e0b;
+        }
+        .tag-platinum {
+            background: linear-gradient(to bottom right, #1e293b, #334155);
+            color: #f8fafc;
+            border: 1px solid #0f172a;
+        }
+
+        /* 控制區設計 */
+        .control-panel { 
+            background-color: rgba(249, 250, 251, 0.8); 
+            border: 1px solid rgba(229, 231, 235, 1);
+            backdrop-filter: blur(8px);
+        }
+        
+        .sort-active { 
+            background-color: #dc2626; 
+            color: white; 
+            box-shadow: 0 4px 12px 0 rgba(220, 38, 38, 0.3); 
+        }
+        
+        .filter-active { 
+            background-color: #2563eb; 
+            color: white; 
+            box-shadow: 0 4px 12px 0 rgba(37, 99, 235, 0.3); 
+        }
+        
+        .btn-inactive { 
+            background-color: #ffffff; 
+            color: #6b7280; 
+            border: 1px solid #e5e7eb;
+        }
+        .btn-inactive:hover { 
+            background-color: #f9fafb; 
+            color: #374151; 
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+    <div class="max-w-4xl mx-auto">
+        <!-- Header -->
+        <div class="text-center mb-8">
+            <h1 class="text-4xl font-black text-red-600 mb-2 tracking-tight">加德士優惠排行榜</h1>
+            <div id="current-day" class="mt-2 inline-block px-4 py-1.5 bg-gray-100 rounded-full text-xs font-bold shadow-sm border border-gray-200 text-gray-600"></div>
+        </div>
+
+        <!-- 篩選控制區 -->
+        <div class="control-panel p-6 rounded-3xl mb-10 shadow-xl">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <!-- 視角切換 -->
+                <div class="space-y-3">
+                    <p class="text-center text-[10px] font-black text-gray-400 uppercase tracking-[0.2em]">視角切換</p>
+                    <div class="flex p-1 bg-gray-200/50 rounded-2xl border border-gray-200">
+                        <button id="mode-points" onclick="setSortMode('points')" class="flex-1 px-4 py-3 rounded-xl text-sm font-black transition-all sort-active">
+                            連積分淨價
+                        </button>
+                        <button id="mode-cash" onclick="setSortMode('cash')" class="flex-1 px-4 py-3 rounded-xl text-sm font-black transition-all btn-inactive ml-1">
+                            實付淨價
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 日期篩選 -->
+                <div class="space-y-3">
+                    <p class="text-center text-[10px] font-black text-gray-400 uppercase tracking-[0.2em]">顯示範圍</p>
+                    <div class="flex p-1 bg-gray-200/50 rounded-2xl border border-gray-200">
+                        <button id="btn-all" onclick="setFilter('all')" class="flex-1 px-4 py-3 rounded-xl text-sm font-black transition-all filter-active">
+                            全部方案
+                        </button>
+                        <button id="btn-today" onclick="setFilter('today')" class="flex-1 px-4 py-3 rounded-xl text-sm font-black transition-all btn-inactive ml-1">
+                            今日適用
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 排行榜容器 -->
+        <div id="leaderboard-container" class="space-y-5">
+            <!-- 方案卡片由 JS 動態生成 -->
+        </div>
+
+        <footer class="mt-16 text-center text-gray-400 text-[10px] leading-relaxed font-medium">
+            數據來源：加德士油價計算機數據庫<br>
+            計算公式：(名義金額 - LumpSum) / (名義金額 / (牌價 - 每升折扣))<br>
+            積分權重：0.5x 積分 = $0.2038/L 回贈價值 (以此類推)
+        </footer>
+    </div>
+
+    <script>
+        const GOLD_PRICE = 31.79;
+        const PLATINUM_PRICE = 33.59;
+        
+        let currentFilter = 'all';
+        let currentSortMode = 'points';
+        let leaderboardData = [];
+
+        const rawData = [
+            { id: 4, name: "私人能源卡 + $350送$50牌價油卷", fuel: "Platinum", price: PLATINUM_PRICE, disc: 10, lump: 50, days: [1,2,3,4,5,6,7], min: 350, points: 0 },
+            { id: 5, name: "私人能源卡 + $350送$50牌價油卷", fuel: "Gold", price: GOLD_PRICE, disc: 9, lump: 50, days: [1,2,3,4,5,6,7], min: 350, points: 0 },
+            { id: 6, name: "匯豐信用卡", fuel: "Platinum", price: PLATINUM_PRICE, disc: 0.9, lump: 300, days: [1,2,4,5,7], min: 800, points: 1 },
+            { id: 7, name: "匯豐信用卡", fuel: "Gold", price: GOLD_PRICE, disc: 0.9, lump: 280, days: [1,2,4,5,7], min: 800, points: 0.5 },
+            { id: 8, name: "匯豐信用卡", fuel: "Platinum", price: PLATINUM_PRICE, disc: 0.9, lump: 300, days: [3,6], min: 800, points: 0 },
+            { id: 9, name: "匯豐信用卡", fuel: "Gold", price: GOLD_PRICE, disc: 0.9, lump: 280, days: [3,6], min: 800, points: 0 },
+            { id: 10, name: "加FUN卡 (Free Upgrade)", fuel: "Platinum", price: GOLD_PRICE, disc: 8.2, lump: 0, days: [3,6], min: 31.79, points: 0 },
+            { id: 11, name: "加FUN卡", fuel: "Platinum", price: PLATINUM_PRICE, disc: 0.9, lump: 0, days: [1,2,4,5,7], min: 33.59, points: 1 },
+            { id: 12, name: "加FUN卡", fuel: "Gold", price: GOLD_PRICE, disc: 0.9, lump: 0, days: [1,2,4,5,7], min: 31.79, points: 0.5 }
+        ];
+
+        function calculatePrices(item) {
+            const litres = item.min / (item.price - item.disc);
+            const netPay = (item.min - item.lump) / litres;
+            const pointValuePerL = item.points * 0.4076; 
+            const netWithPoints = netPay - pointValuePerL;
+            return {
+                netPay: parseFloat(netPay.toFixed(3)),
+                netWithPoints: parseFloat(netWithPoints.toFixed(3))
+            };
+        }
+
+        function getToday() {
+            let day = new Date().getDay();
+            return day === 0 ? 7 : day; 
+        }
+
+        function setFilter(filter) {
+            currentFilter = filter;
+            renderLeaderboard();
+        }
+
+        function setSortMode(mode) {
+            currentSortMode = mode;
+            renderLeaderboard();
+        }
+
+        function formatDays(daysArray) {
+            const map = { 1: '一', 2: '二', 3: '三', 4: '四', 5: '五', 6: '六', 7: '日' };
+            if (daysArray.length === 7) return "每日適用";
+            return daysArray.map(d => map[d]).join(',');
+        }
+
+        function renderLeaderboard() {
+            const container = document.getElementById('leaderboard-container');
+            const today = getToday();
+            
+            const btnAll = document.getElementById('btn-all');
+            const btnToday = document.getElementById('btn-today');
+            const modePoints = document.getElementById('mode-points');
+            const modeCash = document.getElementById('mode-cash');
+
+            btnAll.className = `flex-1 px-4 py-3 rounded-xl text-sm font-black transition-all ${currentFilter === 'all' ? 'filter-active' : 'btn-inactive'}`;
+            btnToday.className = `flex-1 px-4 py-3 rounded-xl text-sm font-black transition-all ${currentFilter === 'today' ? 'filter-active' : 'btn-inactive ml-1'}`;
+            
+            modePoints.className = `flex-1 px-4 py-3 rounded-xl text-sm font-black transition-all ${currentSortMode === 'points' ? 'sort-active' : 'btn-inactive'}`;
+            modeCash.className = `flex-1 px-4 py-3 rounded-xl text-sm font-black transition-all ${currentSortMode === 'cash' ? 'sort-active' : 'btn-inactive ml-1'}`;
+
+            leaderboardData = rawData.map(item => ({
+                ...item,
+                results: calculatePrices(item)
+            }));
+
+            if (currentFilter === 'today') {
+                leaderboardData = leaderboardData.filter(item => item.days.includes(today));
+            }
+
+            if (currentSortMode === 'points') {
+                leaderboardData.sort((a, b) => a.results.netWithPoints - b.results.netWithPoints);
+            } else {
+                leaderboardData.sort((a, b) => a.results.netPay - b.results.netPay);
+            }
+
+            container.innerHTML = '';
+
+            leaderboardData.forEach((item, index) => {
+                const isToday = item.days.includes(today);
+                const card = document.createElement('div');
+                card.className = `bg-white rounded-2xl overflow-hidden card-shadow border-l-8 ${isToday ? 'border-red-500' : 'border-gray-200'} transition-all hover:translate-x-1`;
+                
+                let rankClass = "bg-gray-100 text-gray-400";
+                if (index === 0) rankClass = "gold-bg text-white shadow-inner";
+                else if (index === 1) rankClass = "silver-bg text-white shadow-inner";
+                else if (index === 2) rankClass = "bronze-bg text-white shadow-inner";
+
+                const mainPrice = currentSortMode === 'points' ? item.results.netWithPoints : item.results.netPay;
+                const subPrice = currentSortMode === 'points' ? `實付: $${item.results.netPay}` : `連積分: $${item.results.netWithPoints}`;
+                const mainLabel = currentSortMode === 'points' ? '連積分淨價 / L' : '實付淨價 / L';
+
+                // 決定油種標籤
+                const isGold = (item.fuel === 'Gold' || item.id === 10);
+                const fuelLabel = isGold ? 'TECHRON 黃金' : 'TECHRON 白金';
+                const tagClass = isGold ? 'tag-gold' : 'tag-platinum';
+
+                card.innerHTML = `
+                    <div class="p-5 flex items-center justify-between gap-4">
+                        <div class="flex-shrink-0 w-12 h-12 rounded-2xl flex items-center justify-center font-black text-xl ${rankClass}">
+                            ${index + 1}
+                        </div>
+                        <div class="flex-grow">
+                            <div class="flex items-center gap-2 mb-1.5">
+                                <span class="text-[10px] font-black uppercase px-2.5 py-1 rounded-md shadow-sm ${tagClass}">
+                                    ${fuelLabel}
+                                </span>
+                                ${isToday ? '<span class="text-[9px] bg-red-50 text-red-500 px-2 py-0.5 rounded-md border border-red-100 font-black tracking-tight">今日適用</span>' : ''}
+                            </div>
+                            <h3 class="font-bold text-base text-gray-800 leading-tight mb-2">${item.name}</h3>
+                            <div class="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-gray-400 font-bold">
+                                <div>門檻: <span class="text-gray-600">${item.min > 100 ? '$' + item.min : '不限'}</span></div>
+                                <div>適用日: <span class="text-gray-600">${formatDays(item.days)}</span></div>
+                            </div>
+                        </div>
+                        <div class="text-right border-l-2 pl-6 border-gray-50 min-w-[130px]">
+                            <div class="text-[10px] text-gray-300 uppercase font-black tracking-widest mb-1">${mainLabel}</div>
+                            <div class="text-2xl font-black text-red-600 tracking-tighter tabular-nums">$${mainPrice.toFixed(3)}</div>
+                            <div class="text-[11px] text-gray-400 font-bold mt-1">${subPrice}</div>
+                        </div>
+                    </div>
+                `;
+                container.appendChild(card);
+            });
+        }
+
+        window.onload = () => {
+            const days = ["日", "一", "二", "三", "四", "五", "六"];
+            const todayStr = days[new Date().getDay()];
+            document.getElementById('current-day').innerText = `📅 今天是星期${todayStr}`;
+            renderLeaderboard();
+        };
+    </script>
+</body>
+</html>
